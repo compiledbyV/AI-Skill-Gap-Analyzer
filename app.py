@@ -78,6 +78,21 @@ def get_data():
     return load_data()
 
 
+@st.cache_data(show_spinner=False)
+def cached_analyze_skills(data, occupation_code: str, skills: tuple[str, ...]):
+    """Cache repeated role/skill comparisons used by the Ripple Simulator."""
+    return analyze_skills(data, occupation_code, list(skills))
+
+
+@st.cache_data(show_spinner=False)
+def cached_feature_pipeline(data, occupation_code: str):
+    """Build feature tables once per dataset and occupation."""
+    return (
+        build_feature_matrix(data, occupation_code),
+        encode_technology_features(data, occupation_code),
+    )
+
+
 def _init_session_state() -> None:
     defaults = {
         "auth_user": None,
@@ -654,6 +669,8 @@ def render_analyzer_page(user: dict, data: dict[str, pd.DataFrame], roles: pd.Da
         st.info("Select a role, upload a resume or add skills above, and click **Analyze My Skill Gap** to view your personalized report.")
         return
 
+    roadmap = build_roadmap(results)
+
     st.divider()
     g_col, m_col = st.columns([1.4, 1.6], gap="medium")
     with g_col:
@@ -680,9 +697,8 @@ def render_analyzer_page(user: dict, data: dict[str, pd.DataFrame], roles: pd.Da
                 unsafe_allow_html=True,
             )
         with r3:
-            roadmap_preview = build_roadmap(results)
             st.markdown(
-                render_kpi_card("Roadmap Items", str(len(roadmap_preview)), "Prioritized gaps"),
+                render_kpi_card("Roadmap Items", str(len(roadmap)), "Prioritized gaps"),
                 unsafe_allow_html=True,
             )
 
@@ -715,7 +731,6 @@ def render_analyzer_page(user: dict, data: dict[str, pd.DataFrame], roles: pd.Da
         _render_category_detail(results["category_results"]["Essential skills"], "Essential skills")
 
     with road_tab:
-        roadmap = build_roadmap(results)
         if not roadmap:
             st.success("No missing requirements identified by the current matching rules!")
         else:
@@ -778,13 +793,15 @@ def render_analyzer_page(user: dict, data: dict[str, pd.DataFrame], roles: pd.Da
         simulated_picks = st.multiselect(
             "Choose skills/technologies to simulate learning:",
             options=candidate_gaps,
-            default=candidate_gaps[:3],
+            default=[],
             key="ripple_sim_picks",
         )
 
         if simulated_picks:
             sim_pool = list(results["student_skills"]) + simulated_picks
-            sim_res = analyze_skills(data, results["occupation_code"], sim_pool)
+            sim_res = cached_analyze_skills(
+                data, results["occupation_code"], tuple(sorted(sim_pool))
+            )
 
             base_score = results["overall_skill_match_score"]
             new_score = sim_res["overall_skill_match_score"]
@@ -799,8 +816,12 @@ def render_analyzer_page(user: dict, data: dict[str, pd.DataFrame], roles: pd.Da
             st.markdown("#### 🔓 Adjacent CS Careers Impact")
             career_rows = []
             for role_row in roles.itertuples(index=False):
-                before_r = analyze_skills(data, role_row.occupation_code, results["student_skills"])
-                after_r = analyze_skills(data, role_row.occupation_code, sim_pool)
+                before_r = cached_analyze_skills(
+                    data, role_row.occupation_code, tuple(sorted(results["student_skills"]))
+                )
+                after_r = cached_analyze_skills(
+                    data, role_row.occupation_code, tuple(sorted(sim_pool))
+                )
                 gain = round(after_r["overall_skill_match_score"] - before_r["overall_skill_match_score"], 1)
                 career_rows.append({
                     "Career": role_row.occupation_title,
@@ -819,8 +840,7 @@ def render_analyzer_page(user: dict, data: dict[str, pd.DataFrame], roles: pd.Da
             "Transforms O*NET categorical & frequency attributes (`OneHotEncoder`, `np.log1p` rarity, binary tech flags) "
             "and scales numeric features (`MinMaxScaler [0–1]`, `StandardScaler` z-score) into a unified Priority Index."
         )
-        feat_df = build_feature_matrix(data, results["occupation_code"])
-        tech_feat_df = encode_technology_features(data, results["occupation_code"])
+        feat_df, tech_feat_df = cached_feature_pipeline(data, results["occupation_code"])
         if not feat_df.empty:
             f1, f2, f3 = st.columns(3)
             f1.metric("Encoded Features", str(len(feat_df)), "Skills & Knowledge rows")
@@ -927,8 +947,7 @@ def render_analyzer_page(user: dict, data: dict[str, pd.DataFrame], roles: pd.Da
             if st.button("📅 Generate 4-Week Study Plan & Projects", type="primary", use_container_width=True):
                 try:
                     with st.spinner("Gemini is building your personalized 4-week roadmap..."):
-                        roadmap_items = build_roadmap(results)
-                        st.session_state["ai_study_plan"] = generate_ai_study_plan(results, roadmap_items, api_key)
+                        st.session_state["ai_study_plan"] = generate_ai_study_plan(results, roadmap, api_key)
                 except Exception as exc:
                     st.error(f"Could not generate study plan: {exc}")
 
