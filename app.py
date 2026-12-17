@@ -41,6 +41,27 @@ from ui_components import (
 )
 
 st.set_page_config(
+    def main():
+    st.set_page_config(
+        page_title="AI Skill Gap Analyzer",
+        layout="wide"
+    )
+
+    st.markdown("""
+    <style>
+    #MainMenu {
+        visibility: hidden;
+    }
+
+    footer {
+        visibility: hidden;
+    }
+
+    header {
+        visibility: hidden;
+    }
+    </style>
+    """, unsafe_allow_html=True)
     page_title="SkillBridge | Adaptive Career Intelligence",
     page_icon="🎯",
     layout="wide",
