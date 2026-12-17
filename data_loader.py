@@ -60,10 +60,11 @@ def load_data(data_dir: str | Path | None = None) -> dict[str, pd.DataFrame]:
         required_values = ["occupation_code", "occupation_title", "element_id", "element_name", "scale_id", "scale_name", "data_value"]
         if df[required_values].isna().any().any():
             raise ValueError(f"{key} has missing values in required fields.")
-        title_mismatch = df[df.apply(
-            lambda row: occupation_title_by_code.get(str(row["occupation_code"])) != str(row["occupation_title"]),
-            axis=1
-        )]
+       expected_titles = df["occupation_code"].map(occupation_title_by_code)
+title_mismatch = df[
+    expected_titles.isna() |
+    (expected_titles != df["occupation_title"])
+]
         if not title_mismatch.empty:
             raise ValueError(f"{key} has occupation-code/title mismatches.")
         if not set(df["scale_id"].astype(str).str.upper()).issubset({"IM"}):
