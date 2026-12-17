@@ -61,9 +61,9 @@ def load_data(data_dir: str | Path | None = None) -> dict[str, pd.DataFrame]:
         if df[required_values].isna().any().any():
             raise ValueError(f"{key} has missing values in required fields.")
        expected_titles = df["occupation_code"].map(occupation_title_by_code)
-title_mismatch = df[
-    expected_titles.isna() |
-    (expected_titles != df["occupation_title"])
+       title_mismatch = df[
+           expected_titles.isna() |
+           (expected_titles != df["occupation_title"])
 ]
         if not title_mismatch.empty:
             raise ValueError(f"{key} has occupation-code/title mismatches.")
@@ -80,10 +80,11 @@ title_mismatch = df[
     software = loaded["software_skills"]
     if software[["occupation_code", "occupation_title", "software_example", "commodity_code", "commodity_title"]].isna().any().any():
         raise ValueError("software_skills.csv has missing values in required fields.")
-    software_title_mismatch = software[software.apply(
-        lambda row: occupation_title_by_code.get(str(row["occupation_code"])) != str(row["occupation_title"]),
-        axis=1
-    )]
+    expected_titles = software["occupation_code"].map(occupation_title_by_code)
+    software_title_mismatch = software[
+        expected_titles.isna() |
+        (expected_titles != software["occupation_title"])
+]
     if not software_title_mismatch.empty:
         raise ValueError("software_skills.csv has occupation-code/title mismatches.")
     if software.duplicated(["occupation_code", "commodity_code", "software_example"]).any():
